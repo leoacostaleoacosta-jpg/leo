@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sombras de Persia</title>
+    <link rel="manifest" href="manifest.json">
+    <script src="https://tailwindcss.com"></script>
+    <link href="https://googleapis.com" rel="stylesheet">
+    <style>
+        :root { --gold: #fbbf24; }
+        body { font-family: 'Quicksand', sans-serif; background: #020617; overflow: hidden; touch-action: none; margin: 0; height: 100vh; width: 100vw; position: fixed; }
+        .font-ancient { font-family: 'Cinzel', serif; }
+        .maze { display: grid; gap: 1px; background: var(--gold); padding: 2px; border-radius: 4px; margin: auto; }
+        .cell { width: 28px; height: 28px; position: relative; }
+        .wall { background: #0f172a; }
+        .path { background: #f1f5f9; opacity: 0.1; }
+        .goal { background: #fbbf24; box-shadow: 0 0 15px #fbbf24; clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); }
+        .player { position: absolute; width: 22px; height: 22px; background: #3b82f6; border-radius: 50%; z-index: 30; box-shadow: 0 0 10px #3b82f6; border: 2px solid white; transition: transform 0.1s linear; top: 0; left: 0; }
+        .shadow-enemy { position: absolute; width: 22px; height: 22px; background: #000; border-radius: 50%; z-index: 25; box-shadow: 0 0 15px #f43f5e; border: 1px solid #f43f5e; display: flex; align-items: center; justify-content: center; font-size: 10px; transition: transform 0.4s ease-in-out; top: 0; left: 0; }
+        .frozen { box-shadow: 0 0 20px #22d3ee !important; border-color: #22d3ee !important; opacity: 0.6; }
+        .btn-ctrl { background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; font-size: 24px; color: white; -webkit-tap-highlight-color: transparent; }
+        .btn-ctrl:active { background: #fbbf24; color: #000; }
+        * { -webkit-user-select: none; user-select: none; }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between min-h-screen text-slate-200 p-2">
+
+    <!-- Splash Screen -->
+    <div id="splash-overlay" style="position:fixed; inset:0; background:#020617; background-image: url('splash.png'); background-size: cover; background-position: center; z-index: 1000; display:flex; flex-direction:column; align-items:center; justify-content:center; transition: opacity 0.8s;">
+        <div style="background: rgba(2,6,23,0.7); padding: 2rem; border-radius: 20px; text-align: center;">
+            <h1 class="font-ancient text-yellow-500 text-3xl mb-4">SOMBRAS DE PERSIA</h1>
+            <div style="width:40px; height:40px; border:4px solid #1e293b; border-top-color:#fbbf24; border-radius:50%; animation: spin 1s linear infinite; margin: auto;"></div>
+        </div>
+    </div>
+
+    <!-- Pantalla Inicio -->
+    <div id="start-screen" class="fixed inset-0 bg-slate-950 z-[100] flex flex-col items-center justify-center p-6 text-center">
+        <h1 class="text-4xl font-ancient text-yellow-500 mb-6">SOMBRAS DE PERSIA</h1>
+        <button onclick="initGame()" class="bg-yellow-600 text-amber-950 px-12 py-4 rounded-full font-black text-xl active:scale-95 transition-transform">JUGAR</button>
+    </div>
+
+    <!-- UI Superior -->
+    <div class="w-full flex justify-between items-center p-2 mt-2">
+        <div class="text-xs">
+            <p class="text-yellow-500 font-ancient">Nivel <span id="lvl-display">1</span></p>
+            <div>⛏️<span id="pick-count">0</span> ⏳<span id="sand-count">0</span></div>
+        </div>
+        <div id="countdown" class="text-3xl font-mono font-black text-yellow-500">30.0</div>
+        <div class="text-right">
+            <p class="text-yellow-500 font-ancient">Dáricos</p>
+            <h2 id="coin-total" class="text-xl font-bold text-yellow-400">0</h2>
+        </div>
+    </div>
+
+    <!-- Contenedor del Juego -->
+    <div id="game-container" class="relative">
+        <div id="maze" class="maze"></div>
+        <div id="player" class="player"></div>
+        <div id="shadow-actor" class="shadow-enemy hidden">💀</div>
+    </div>
+
+    <!-- Controles y Habilidades -->
+    <div class="flex flex-col items-center gap-4 mb-6">
+        <div class="grid grid-cols-3 gap-2">
+            <div></div><button class="btn-ctrl" onpointerdown="move(0,-1)">▲</button><div></div>
+            <button class="btn-ctrl" onpointerdown="move(-1,0)">◀</button>
+            <button class="btn-ctrl" onpointerdown="move(0,1)">▼</button>
+            <button class="btn-ctrl" onpointerdown="move(1,0)">▶</button>
+        </div>
+        <button onclick="useSand()" class="bg-cyan-900 border border-cyan-400 px-6 py-2 rounded-full text-xs font-bold">⏳ USAR ARENAS</button>
+    </div>
+
+    <!-- Tienda (Bazar) -->
+    <div id="shop-screen" class="hidden fixed inset-0 bg-slate-900/98 z-50 flex flex-col items-center justify-center p-6">
+        <h2 class="text-3xl font-ancient text-yellow-500 mb-4">BAZAR</h2>
+        <p class="mb-4">Oro: <span id="shop-gold" class="text-yellow-400">0</span></p>
+        <div class="grid gap-3 w-full max-w-xs mb-6">
+            <button onclick="buyItem('pick', 5)" class="bg-slate-800 p-4 rounded-xl border border-yellow-600 flex justify-between">
+                <span>⛏️ PICO</span><span>5 🪙</span>
+            </button>
+            <button onclick="buyItem('sand', 8)" class="bg-slate-800 p-4 rounded-xl border border-cyan-500 flex justify-between">
+                <span>⏳ ARENAS</span><span>8 🪙</span>
+            </button>
+        </div>
+        <button onclick="nextLevel()" class="bg-yellow-600 text-black px-10 py-3 rounded-full font-bold">SIGUIENTE NIVEL</button>
+    </div>
+
+    <script>
+        // Configuración de Audio
+        const audio = {
+            bgm: new Audio('https://mixkit.co'),
+            step: new Audio('https://mixkit.co'),
+            coin: new Audio('https://mixkit.co'),
+            fail: new Audio('https://mixkit.co')
+        };
+        audio.bgm.loop = true; audio.bgm.volume = 0.3;
+
+        let state = {
+            lvl: 1, gold: 0, picks: 0, sands: 0,
+            px: 1, py: 1, gx: 0, gy: 0, ex: 0, ey: 0,
+            time: 30.0, active: false, frozen: false
+        };
+
+        const mazeSize = 11;
+        const mazeEl = document.getElementById('maze');
+        const playerEl = document.getElementById('player');
+        const enemyEl = document.getElementById('shadow-actor');
+
+        // Manejo del Splash Screen
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                const splash = document.getElementById('splash-overlay');
+                splash.style.opacity = '0';
+                setTimeout(() => splash.remove(), 800);
+            }, 2000);
+        });
+
+        function initGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            audio.bgm.play().catch(() => {}); // Algunos navegadores bloquean audio auto-play
+            startLevel();
+        }
+
+        function startLevel() {
+            state.active = true;
+            state.time = Math.max(10, 35 - (state.lvl * 2));
+            state.frozen = false;
+            enemyEl.classList.remove('frozen', 'hidden');
+            generateMaze();
+            updateUI();
+            gameLoop();
+        }
+
+        function generateMaze() {
+            mazeEl.innerHTML = '';
+            mazeEl.style.gridTemplateColumns = `repeat(${mazeSize}, 28px)`;
+            for (let y = 0; y < mazeSize; y++) {
+                for (let x = 0; x < mazeSize; x++) {
+                    let isWall = x === 0 || x === mazeSize - 1 || y === 0 || y === mazeSize - 1 || (x % 2 === 0 && y % 2 === 0 && Math.random() > 0.3);
+                    const cell = document.createElement('div');
+                    cell.id = `cell-${x}-${y}`;
+                    cell.className = `cell ${isWall ? 'wall' : 'path'}`;
+                    mazeEl.appendChild(cell);
+                }
+            }
+            state.px = 1; state.py = 1;
+            state.gx = mazeSize - 2; state.gy = mazeSize - 2;
+            document.getElementById(`cell-${state.px}-${state.py}`).className = 'cell path';
+            document.getElementById(`cell-${state.gx}-${state.gy}`).className = 'cell goal';
+            
+            if (state.lvl > 1) {
+                state.ex = mazeSize - 2; state.ey = 1;
+                updatePos(enemyEl, state.ex, state.ey);
+            } else { enemyEl.classList.add('hidden'); }
+            updatePos(playerEl, state.px, state.py);
+        }
+
+        function move(dx, dy) {
+            if (!state.active) return;
+            let nx = state.px + dx, ny = state.py + dy;
+            let target = document.getElementById(`cell-${nx}-${ny}`);
+
+            if (target && !target.classList.contains('wall')) {
+                state.px = nx; state.py = ny;
+                updatePos(playerEl, state.px, state.py);
+                audio.step.currentTime = 0; audio.step.play();
+                if (!state.frozen) moveEnemy();
+                check();
+            } else if (state.picks > 0 && target && target.classList.contains('wall')) {
+                target.className = 'cell path';
+                state.picks--;
+                if (navigator.vibrate) navigator.vibrate(50);
+                updateUI();
+            }
+        }
+
+        function moveEnemy() {
+            if (state.lvl <= 1) return;
+            if (Math.random() > 0.4) {
+                if (state.ex < state.px) state.ex++; else if (state.ex > state.px) state.ex--;
+                if (state.ey < state.py) state.ey++; else if (state.ey > state.py) state.ey--;
+                updatePos(enemyEl, state.ex, state.ey);
+            }
+        }
+
+        function updatePos(el, x, y) {
+            el.style.transform = `translate(${x * 29}px, ${y * 29}px)`;
+        }
+
+        function check() {
+            if (state.px === state.gx && state.py === state.gy) {
+                state.active = false;
+                state.gold += Math.ceil(state.time);
+                audio.coin.play();
+                showShop();
+            }
+            if (state.lvl > 1 && state.px === state.ex && state.py === state.ey) {
+                gameOver("¡Las sombras te atraparon!");
+            }
+        }
+
+        function gameLoop() {
+            if (!state.active) return;
+            state.time -= 0.1;
+            document.getElementById('countdown').innerText = state.time.toFixed(1);
+            if (state.time <= 0) { gameOver("Se acabó el tiempo"); return; }
+            setTimeout(gameLoop, 100);
+        }
+
+        function updateUI() {
+            document.getElementById('lvl-display').innerText = state.lvl;
+            document.getElementById('pick-count').innerText = state.picks;
+            document.getElementById('sand-count').innerText = state.sands;
+            document.getElementById('coin-total').innerText = state.gold;
+        }
+
+        function showShop() {
+            document.getElementById('shop-screen').classList.remove('hidden');
+            document.getElementById('shop-gold').innerText = state.gold;
+        }
+
+        function buyItem(type, cost) {
+            if (state.gold >= cost) {
+                state.gold -= cost;
+                if (type === 'pick') state.picks++;
+                if (type === 'sand') state.sands++;
+                updateUI();
+                document.getElementById('shop-gold').innerText = state.gold;
+            }
+        }
+
+        function useSand() {
+            if (state.sands > 0 && !state.frozen) {
+                state.sands--;
+                state.frozen = true;
+                enemyEl.classList.add('frozen');
+                updateUI();
+                setTimeout(() => { state.frozen = false; enemyEl.classList.remove('frozen'); }, 5000);
+            }
+        }
+
+        function nextLevel() {
+            state.lvl++;
+            document.getElementById('shop-screen').classList.add('hidden');
+            startLevel();
+        }
+
+        function gameOver(msg) {
+            state.active = false;
+            audio.bgm.pause();
+            audio.fail.play();
+            if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+            alert(msg);
+            location.reload();
+        }
+
+        // Registrar Service Worker
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch(e => console.log(e));
+            });
+        }
+    </script>
+</body>
+</html>

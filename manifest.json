@@ -1,0 +1,18 @@
+{
+  "name": "Sombras de Persia",
+  "short_name": "Persia",
+  "description": "Un laberinto ancestral lleno de sombras y oro.",
+  "start_url": "index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#020617",
+  "theme_color": "#fbbf24",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
